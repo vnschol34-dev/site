@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=yes, viewport-fit=cover" />
+<title>Key Store</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+/* Убираем синий фон/подсветку при касании на всех элементах */
+* {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #0f0f0f;
+  color: #e6e6e6;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Header */
+header {
+  background: #1a1a1a;
+  padding: 12px 15px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+header button {
+  background: none;
+  border: none;
+  color: #aaa;
+  font-size: 20px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Navigation */
+nav {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  padding: 10px;
+  background: #141414;
+}
+
+nav button {
+  background: none;
+  border: none;
+  color: #888;
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.1s ease;
+}
+
+nav button.active {
+  background: #2a2a2a;
+  color: white;
+}
+
+/* Catalog sections — полностью скрываем, т.к. только верификации */
+.catalog-sections {
+  display: none;
+}
+
+/* Product grid — две карточки в ряд на мобильных устройствах */
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  padding: 0 12px 20px 12px;
+  box-sizing: border-box;
+  margin-top: 16px;
+}
+
+/* Для планшетов/десктопов оставляем 2 колонки */
+@media (min-width: 640px) {
+  .product-grid {
+    grid-template-columns: repeat(2, 1fr);
+    max-width: 700px;
+    margin: 16px auto 0 auto;
+  }
+}
+
+.product-card {
+  background: #1a1a1a;
+  border-radius: 14px;
+  padding: 10px;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.05s linear;
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+.product-card img {
+  width: 100%;
+  border-radius: 10px;
+  background: #0a0a0a;
+  display: block;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+}
+
+.product-name {
+  font-weight: 600;
+  margin-top: 8px;
+  font-size: 14px;
+  margin-bottom: 8px;
+  line-height: 1.3;
+}
+
+/* Полностью удаляем скрытые элементы, чтобы они не занимали место */
+.product-price, .product-desc {
+  display: none;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Кнопка с ценой - фиксированная высота для всех */
+.btn-cart {
+  margin-top: 0;
+  background: #2a2a2a;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  padding: 10px;
+  width: 100%;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 16px;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.1s ease, transform 0.05s ease;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+
+.btn-cart:active {
+  background: #444;
+  transform: scale(0.98);
+}
+
+/* Buttons для модалок */
+.btn-buy, .btn-pay-final {
+  margin-top: 10px;
+  background: #2a2a2a;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  padding: 12px;
+  width: 100%;
+  cursor: pointer;
+  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.1s ease, transform 0.05s ease;
+}
+
+.btn-buy:active, .btn-pay-final:active {
+  background: #444;
+  transform: scale(0.98);
+}
+
+/* Modals с плавностью */
+.modal, .modal-pay {
+  display: none;
+  position: fixed;
+  z-index: 1000;
+  top:0; left:0;
+  width: 100%; height: 100%;
+  background: rgba(0,0,0,0);
+  backdrop-filter: blur(0px);
+  overflow-y: auto;
+  transition: background 0.2s ease, backdrop-filter 0.2s ease;
+}
+
+.modal.active, .modal-pay.active {
+  background: rgba(0,0,0,0.85);
+  backdrop-filter: blur(4px);
+}
+
+.modal-content, .modal-pay-content {
+  background: #1a1a1a;
+  border-radius: 16px;
+  max-width: 380px;
+  margin: 80px auto;
+  padding: 20px;
+  color: #eef1f7;
+  box-sizing: border-box;
+  position: relative;
+  opacity: 0;
+  transform: scale(0.95) translateY(10px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.modal.active .modal-content, .modal-pay.active .modal-pay-content {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+
+.modal-content img {
+  width: 100%;
+  border-radius: 12px;
+  margin-bottom: 15px;
+  background: #0a0a0a;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+}
+
+.modal-content h2 {
+  font-weight: 700;
+  margin: 0 0 10px;
+  font-size: 20px;
+}
+
+.modal-content .price {
+  font-weight: 700;
+  font-size: 18px;
+  color: #ffffff;
+  margin-bottom: 10px;
+}
+
+.modal-content .description {
+  font-weight: 300;
+  font-size: 14px;
+  margin-bottom: 15px;
+  color: #888;
+}
+
+.modal-close {
+  position: absolute;
+  top: 10px; right: 15px;
+  font-size: 28px;
+  font-weight: bold;
+  color: #aaa;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.1s ease;
+}
+
+.modal-close:active {
+  color: #fff;
+}
+
+/* Payment */
+.pay-methods {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.pay-method {
+  flex: 1;
+  background: #2a2a2a;
+  color: #aaa;
+  border-radius: 10px;
+  padding: 10px;
+  text-align: center;
+  cursor: pointer;
+  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.1s ease, transform 0.05s ease;
+}
+
+.pay-method:active {
+  transform: scale(0.98);
+}
+
+.pay-method.selected {
+  background: #444;
+  color: white;
+}
+
+/* Стили для текста инструкции */
+.payment-info {
+  background: #0f0f0f;
+  border-radius: 12px;
+  padding: 15px;
+  margin: 15px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #ccc;
+  border-left: 3px solid #2a2a2a;
+}
+
+.payment-info p {
+  margin: 0 0 8px 0;
+}
+
+.payment-info p:last-child {
+  margin-bottom: 0;
+}
+
+.payment-info strong {
+  color: #fff;
+}
+
+/* Стили для кастомного alert (Telegram-подобное уведомление) */
+.custom-alert {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0);
+  backdrop-filter: blur(0px);
+  z-index: 2000;
+  display: none;
+  justify-content: center;
+  align-items: center;
+  transition: background 0.2s ease, backdrop-filter 0.2s ease;
+}
+
+.custom-alert.active {
+  background: rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(4px);
+}
+
+.alert-content {
+  background: #1a1a1a;
+  border-radius: 16px;
+  max-width: 320px;
+  width: 90%;
+  margin: 0 auto;
+  padding: 24px 20px 20px;
+  text-align: center;
+  opacity: 0;
+  transform: scale(0.95) translateY(10px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.custom-alert.active .alert-content {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+
+.alert-icon {
+  font-size: 48px;
+  margin-bottom: 16px;
+}
+
+.alert-title {
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 12px;
+  color: #fff;
+}
+
+.alert-message {
+  font-size: 14px;
+  color: #aaa;
+  line-height: 1.5;
+  margin-bottom: 24px;
+}
+
+.alert-button {
+  background: #2a2a2a;
+  color: white;
+  border: none;
+  border-radius: 12px;
+  padding: 12px 24px;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.1s ease;
+}
+
+.alert-button:active {
+  background: #444;
+}
+
+/* Info section с новым оформлением */
+#section-info {
+  padding: 20px;
+}
+
+.info-card {
+  background: #1a1a1a;
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.info-card p {
+  line-height: 1.6;
+  color: #ccc;
+  margin: 0 0 15px 0;
+}
+
+.info-card p:last-child {
+  margin-bottom: 0;
+}
+
+.info-card strong {
+  color: #fff;
+}
+
+.support-btn {
+  background: #2a2a2a;
+  color: white;
+  border: none;
+  border-radius: 12px;
+  padding: 14px;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.1s ease, transform 0.05s ease;
+  margin-top: 10px;
+}
+
+.support-btn:active {
+  background: #444;
+  transform: scale(0.98);
+}
+
+/* Reviews section — скрыт, открывается канал */
+#section-reviews {
+  display: none;
+}
+
+/* Дополнительно обнуляем выделение */
+button, .product-card, .pay-method, .modal-close {
+  -webkit-tap-highlight-color: transparent;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Key Store</h1>
+  <button class="close-btn" onclick="window.Telegram.WebApp.close()">×</button>
+</header>
+
+<nav>
+  <button id="tab-catalog" class="active">Каталог</button>
+  <button id="tab-reviews">Отзывы</button>
+  <button id="tab-info">Инфо</button>
+</nav>
+
+<main>
+  <section id="section-catalog">
+    <div id="product-list" class="product-grid"></div>
+  </section>
+
+  <section id="section-reviews" style="display:none;"></section>
+
+  <section id="section-info" style="display:none;">
+    <div class="info-card">
+      <p><strong>Key Store</strong> - проверенный магазин верификаций KYC для крипто-бирж.</p>
+      <p>Изначально доступ к магазину можно было иметь только со специальным tor-браузером, но позже услуги стали оказываться прямо внутри telegram.</p>
+      <p><strong>KYC</strong> (Know Your Customer — «Знай своего клиента») — это обязательная процедура верификации личности клиента финансовыми институтами, банками и криптобиржами перед началом обслуживания.</p>
+      <button class="support-btn" id="support-btn">Поддержка</button>
+    </div>
+  </section>
+</main>
+
+<div id="modal-product" class="modal">
+  <div class="modal-content">
+    <span class="modal-close" id="modal-close">&times;</span>
+    <img id="modal-img" src="" alt="Товар" />
+    <h2 id="modal-name"></h2>
+    <div class="price" id="modal-price"></div>
+    <div class="description" id="modal-desc"></div>
+    <button class="btn-buy" id="btn-buy">Купить</button>
+  </div>
+</div>
+
+<div id="modal-pay" class="modal-pay">
+  <div class="modal-pay-content">
+    <span class="modal-close" id="modal-pay-close">&times;</span>
+    <label>Тип оплаты</label>
+    <div class="pay-methods">
+      <div class="pay-method selected" data-pay="crypto">Crypto Bot</div>
+      <div class="pay-method" data-pay="trc20">TRC20</div>
+    </div>
+    <div id="payment-info-text" class="payment-info">
+      <strong>Crypto Bot - Как происходит оплата:</strong><br>
+      1. Вы делаете перевод по чеку<br>
+      2. После оплаты Crypto Bot пришлёт вам username<br>
+      3. Отправьте данному оператору скриншот с оплатой и укажите биржу для верификации<br>
+      4. Следуйте инструкциям от оператора
+    </div>
+    <button class="btn-pay-final" id="btn-pay-final">Оплатить</button>
+  </div>
+</div>
+
+<!-- Кастомное уведомление в стиле Telegram -->
+<div id="custom-alert" class="custom-alert">
+  <div class="alert-content">
+    <div class="alert-icon">⚠️</div>
+    <div class="alert-title">Упс!</div>
+    <div class="alert-message">В данный момент данный способ оплаты недоступен, но мы стараемся всё исправить.</div>
+    <button class="alert-button" id="alert-close">OK</button>
+  </div>
+</div>
+
+<script>
+const tg = window.Telegram.WebApp;
+tg.expand();
+
+// Функция для плавного открытия модального окна
+function showModal(modalElement) {
+  modalElement.style.display = "block";
+  setTimeout(() => {
+    modalElement.classList.add("active");
+  }, 10);
+}
+
+function hideModal(modalElement) {
+  modalElement.classList.remove("active");
+  setTimeout(() => {
+    modalElement.style.display = "none";
+  }, 200);
+}
+
+// Функция для показа кастомного уведомления
+function showAlert() {
+  const alertEl = document.getElementById("custom-alert");
+  alertEl.style.display = "flex";
+  setTimeout(() => {
+    alertEl.classList.add("active");
+  }, 10);
+}
+
+function hideAlert() {
+  const alertEl = document.getElementById("custom-alert");
+  alertEl.classList.remove("active");
+  setTimeout(() => {
+    alertEl.style.display = "none";
+  }, 200);
+}
+
+// Закрытие уведомления по кнопке
+document.getElementById("alert-close").onclick = () => {
+  hideAlert();
+};
+
+// Закрытие по клику на фон
+document.getElementById("custom-alert").onclick = (e) => {
+  if (e.target === document.getElementById("custom-alert")) {
+    hideAlert();
+  }
+};
+
+// Список товаров верификации бирж
+const verificationProducts = [
+  {
+    id: "cryptobot",
+    name: "Верификация Crypto Bot",
+    price: "35 $",
+    priceValue: 35,
+    description: "Верификация в Crypto Bot Telegram. Доступ к полному функционалу бота.",
+    img: "https://i.imgur.com/2LAwknL.jpeg"
+  },
+  {
+    id: "fragment",
+    name: "Верификация Fragment",
+    price: "35 $",
+    priceValue: 35,
+    description: "Верификация на платформе Fragment. Подтверждение для торговли и покупки номеров.",
+    img: "https://i.imgur.com/vbQztFa.jpeg"
+  },
+  {
+    id: "telegram_wallet",
+    name: "Telegram Wallet",
+    price: "35 $",
+    priceValue: 35,
+    description: "Верификация Telegram Wallet. Подтверждение для использования кошелька и всех функций.",
+    img: "https://i.imgur.com/rmdJ7BG.jpeg"
+  },
+  {
+    id: "bingx",
+    name: "Верификация BingX",
+    price: "50 $",
+    priceValue: 50,
+    description: "Верификация аккаунта BingX. Подтверждение для торговли и вывода средств.",
+    img: "https://i.imgur.com/gbMpLxt.jpeg"
+  },
+  {
+    id: "bybit_1",
+    name: "Верификация ByBit (Стандарт)",
+    price: "35 $",
+    priceValue: 35,
+    description: "Верификация аккаунта ByBit. Уровень 1 подтверждения, быстрый апрув.",
+    img: "https://i.imgur.com/1fbod2e.jpeg"
+  },
+  {
+    id: "bybit_2",
+    name: "Верификация ByBit (Продвинутая)",
+    price: "50 $",
+    priceValue: 50,
+    description: "Расширенная верификация ByBit. Повышенные лимиты и полный доступ.",
+    img: "https://i.imgur.com/1fbod2e.jpeg"
+  },
+  {
+    id: "okx",
+    name: "Верификация OKX",
+    price: "35 $",
+    priceValue: 35,
+    description: "Полная верификация биржи OKX. KYC прохождение за короткий срок.",
+    img: "https://i.imgur.com/xIpt7jy.jpeg"
+  },
+  {
+    id: "mexc",
+    name: "Верификация MEXC",
+    price: "50 $",
+    priceValue: 50,
+    description: "Верификация на бирже MEXC. Быстрое прохождение KYC, поддержка 24/7.",
+    img: "https://i.imgur.com/18sKksZ.jpeg"
+  },
+  {
+    id: "kucoin",
+    name: "Верификация KuCoin",
+    price: "50 $",
+    priceValue: 50,
+    description: "Верификация на KuCoin. Подтверждение личности, доступ ко всем функциям.",
+    img: "https://i.imgur.com/Z9wqltw.jpeg"
+  },
+  {
+    id: "binance",
+    name: "Верификация Binance",
+    price: "50 $",
+    priceValue: 50,
+    description: "Полная верификация аккаунта Binance. Подтверждение личности, быстрый проход KYC. Гарантия качества.",
+    img: "https://i.imgur.com/J7mLITa.jpeg"
+  }
+];
+
+// Функция рендеринга товаров
+const productList = document.getElementById("product-list");
+
+function renderProducts() {
+  productList.innerHTML = "";
+  verificationProducts.forEach(product => {
+    const card = document.createElement("div");
+    card.className = "product-card";
+    card.dataset.id = product.id;
+    card.innerHTML = `
+      <img src="${product.img}" alt="${product.name}" loading="lazy">
+      <div class="product-name">${product.name}</div>
+      <button class="btn-cart">${product.price}</button>
+    `;
+    productList.appendChild(card);
+
+    card.addEventListener("click", e => {
+      if (e.target.classList && e.target.classList.contains("btn-cart")) return;
+      openProductModal(product);
+    });
+    const cartBtn = card.querySelector(".btn-cart");
+    if (cartBtn) {
+      cartBtn.addEventListener("click", e => {
+        e.stopPropagation();
+        openProductModal(product);
+      });
+    }
+  });
+}
+
+// Модальное окно товара
+const modalProduct = document.getElementById("modal-product");
+const modalImg = document.getElementById("modal-img");
+const modalName = document.getElementById("modal-name");
+const modalPrice = document.getElementById("modal-price");
+const modalDesc = document.getElementById("modal-desc");
+const modalClose = document.getElementById("modal-close");
+const btnBuy = document.getElementById("btn-buy");
+
+let currentProduct = null;
+
+function openProductModal(product) {
+  currentProduct = product;
+  modalImg.src = product.img;
+  modalName.textContent = product.name;
+  modalPrice.textContent = product.price;
+  modalDesc.textContent = product.description;
+  showModal(modalProduct);
+}
+
+modalClose.onclick = () => hideModal(modalProduct);
+window.onclick = e => {
+  if (e.target === modalProduct) hideModal(modalProduct);
+  if (e.target === modalPay) hideModal(modalPay);
+};
+
+// Модалка оплаты
+const modalPay = document.getElementById("modal-pay");
+const modalPayClose = document.getElementById("modal-pay-close");
+const payMethods = document.querySelectorAll(".pay-method");
+const btnPayFinal = document.getElementById("btn-pay-final");
+const paymentInfoText = document.getElementById("payment-info-text");
+let selectedPayMethod = "crypto";
+
+// Функция обновления текста в зависимости от выбранного способа оплаты
+function updatePaymentInfo(method) {
+  if (method === "crypto") {
+    paymentInfoText.innerHTML = `
+      <strong>Crypto Bot - Как происходит оплата:</strong><br>
+      1. Вы делаете перевод по чеку<br>
+      2. После оплаты Crypto Bot пришлёт вам username<br>
+      3. Отправьте данному оператору скриншот с оплатой и укажите биржу для верификации<br>
+      4. Следуйте инструкциям от оператора
+    `;
+  } else if (method === "trc20") {
+    paymentInfoText.innerHTML = `
+      <strong>TRC20 - Как происходит оплата:</strong><br>
+      1. Вы делаете перевод по адресу<br>
+      2. После оплаты вы пишите @XacanovPlug<br>
+      3. Отправьте данному оператору скриншот с оплатой и укажите биржу для верификации<br>
+      4. Следуйте инструкциям от оператора
+    `;
+  }
+}
+
+function selectPayMethod(method) {
+  selectedPayMethod = method;
+  payMethods.forEach(pm => {
+    pm.classList.toggle("selected", pm.dataset.pay === method);
+  });
+  updatePaymentInfo(method);
+}
+
+btnBuy.onclick = () => {
+  if (!currentProduct) return;
+  showModal(modalPay);
+  hideModal(modalProduct);
+  selectPayMethod("crypto");
+};
+
+modalPayClose.onclick = () => hideModal(modalPay);
+
+payMethods.forEach(pm => {
+  pm.onclick = () => selectPayMethod(pm.dataset.pay);
+});
+
+// Кнопка оплаты с запуском ботов или показом уведомления
+btnPayFinal.onclick = () => {
+  if (!currentProduct) return;
+  
+  if (selectedPayMethod === "crypto") {
+    // Запускаем нужного бота в зависимости от цены товара
+    if (currentProduct.priceValue === 50) {
+      tg.openTelegramLink("https://t.me/send?start=IVNNRHeR95eP");
+    } else if (currentProduct.priceValue === 35) {
+      tg.openTelegramLink("https://t.me/send?start=IVfUusav0BbQ");
+    }
+    hideModal(modalPay);
+  } else if (selectedPayMethod === "trc20") {
+    // Показываем уведомление о недоступности способа оплаты
+    hideModal(modalPay);
+    showAlert();
+  }
+};
+
+// ---------- Вкладки ----------
+const tabCatalog = document.getElementById("tab-catalog");
+const tabReviews = document.getElementById("tab-reviews");
+const tabInfo = document.getElementById("tab-info");
+const sectionCatalog = document.getElementById("section-catalog");
+const sectionInfo = document.getElementById("section-info");
+
+tabCatalog.onclick = () => {
+  tabCatalog.classList.add("active");
+  tabReviews.classList.remove("active");
+  tabInfo.classList.remove("active");
+  sectionCatalog.style.display = "block";
+  sectionInfo.style.display = "none";
+};
+
+tabReviews.onclick = () => {
+  tabCatalog.classList.add("active");
+  tabReviews.classList.remove("active");
+  tabInfo.classList.remove("active");
+  sectionCatalog.style.display = "block";
+  sectionInfo.style.display = "none";
+  tg.openTelegramLink("https://t.me/KeyStoring");
+};
+
+tabInfo.onclick = () => {
+  tabCatalog.classList.remove("active");
+  tabReviews.classList.remove("active");
+  tabInfo.classList.add("active");
+  sectionCatalog.style.display = "none";
+  sectionInfo.style.display = "block";
+};
+
+// Кнопка поддержки в разделе инфо
+const supportBtn = document.getElementById("support-btn");
+if (supportBtn) {
+  supportBtn.onclick = () => {
+    tg.openTelegramLink("https://t.me/XacanovPlug");
+  };
+}
+
+// Инициализация
+sectionCatalog.style.display = "block";
+sectionInfo.style.display = "none";
+renderProducts();
+
+// Дополнительная стилизация для устранения синего выделения
+const styleRemover = document.createElement('style');
+styleRemover.textContent = `
+  .product-card:active, .btn-cart:active, .pay-method:active, .modal-close:active, nav button:active, .support-btn:active, .alert-button:active {
+    background-color: rgba(255,255,255,0.05);
+    transition: 0s;
+  }
+  .product-card, button, .pay-method, .catalog-section {
+    -webkit-tap-highlight-color: transparent;
+  }
+  img {
+    -webkit-tap-highlight-color: transparent;
+  }
+`;
+document.head.appendChild(styleRemover);
+</script>
+</body>
+</html>
